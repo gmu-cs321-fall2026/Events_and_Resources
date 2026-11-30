@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.io.IOException;
@@ -17,6 +18,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -36,6 +38,9 @@ class NotificationClientTest {
      private static final String URL = "http://notifications/api/notifications/template";
     private static final Map<String, String> PARAMS = Map.of(
             "title", "Resume Workshop", "days", "1", "location", "Horizon Hall", "link", "");
+    private static final String INBOX_URL = "http://notifications/api/inbox/notifications";
+    private static final Map<String, String> REGISTRATION_PARAMS = Map.of(
+            "title", "Resume Workshop", "date", "Saturday, Nov 21, 2026", "time", "8:30 AM", "link", "");
 
     private MockRestServiceServer fakeNotifications;
     private NotificationsClient client;
@@ -69,6 +74,46 @@ class NotificationClientTest {
                 .andRespond(withBadRequest().body("{\"error\":\"Missing required template parameter: link\"}"));
 
         assertFalse(client.send(NotificationsClient.EVENT_REMINDER, FakeTokenValidator.STUDENT_ID, PARAMS));
+    }
+
+    /** No template endpoint (404) -> the same message goes to their inbox instead. */
+    @Test
+    void aMissingTemplateEndpointFallsBackToTheInbox() {
+        fakeNotifications.expect(requestTo(URL))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        fakeNotifications.expect(requestTo(INBOX_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(allOf(
+                        containsString("\"title\":\"Registration confirmed: Resume Workshop\""),
+                        containsString("\"message\":\"You have successfully registered for Resume Workshop"
+                                + " on Saturday, Nov 21, 2026 at 8:30 AM.\""),
+                        containsString("\"notificationType\":\"Events\""))))
+                .andRespond(withSuccess("{\"id\":1}", MediaType.APPLICATION_JSON));
+
+        assertTrue(client.send(NotificationsClient.REGISTRATION, FakeTokenValidator.STUDENT_ID, REGISTRATION_PARAMS));
+        fakeNotifications.verify();
+    }
+
+    /** The inbox fallback also failing still returns false, never an exception. */
+    @Test
+    void aFailingInboxFallbackReturnsFalse() {
+        fakeNotifications.expect(requestTo(URL))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        fakeNotifications.expect(requestTo(INBOX_URL))
+                .andRespond(withBadRequest());
+
+        assertFalse(client.send(NotificationsClient.REGISTRATION, FakeTokenValidator.STUDENT_ID, REGISTRATION_PARAMS));
+        fakeNotifications.verify();
+    }
+
+    /** Any error other than 404 does NOT try the inbox (only one request is expected). */
+    @Test
+    void otherErrorsDontFallBack() {
+        fakeNotifications.expect(requestTo(URL))
+                .andRespond(withBadRequest());
+
+        assertFalse(client.send(NotificationsClient.REGISTRATION, FakeTokenValidator.STUDENT_ID, REGISTRATION_PARAMS));
+        fakeNotifications.verify();
     }
 
     @Test
