@@ -6,7 +6,7 @@ The discovery layer of the platform: students find upcoming career fairs, worksh
  
 📘 **Full documentation is in the** [**Wiki**](../../wiki): architecture, interface contract, sprint plans, and acceptance criteria.
  
-📄 **Current interface contract:** [**Interface Contract v9**](../../wiki/Interface-Contract-v9) (updated 2026-11-24)
+📄 **Current interface contract:** [**Interface Contract v10**](../../wiki/Interface-Contract-v10) (updated 2026-11-29)
  
 ---
  
@@ -27,7 +27,7 @@ The website has a **navigation bar** with four tabs: **Home** (one search box fo
 | Events calendar (day / week / month) + list view | ✅ Done |
 | **My events** switch on the calendar (`GET /users/me/events/registered`, MASON-9) | ✅ Done |
 | Event pop-up with **Register** / **Cancel registration** | ✅ Done |
-| **Registration confirmation** sent through Notifications (also when someone gets a seat from the waitlist). If Notifications is down, registering still works | ✅ Done |
+| **Registration confirmation** sent through Notifications (also when someone gets a seat from the waitlist). Uses their inbox (`POST /api/inbox/notifications`) when their template endpoint isn't there. If Notifications is down, registering still works | ✅ Done |
 | **Remind me the day before** toggle (`PUT /events/{id}/register/reminder`, MASON-24) | ✅ Done. Notifications reads `GET /registrations/reminders` and sends it |
 | **Waitlist** for full events: join / leave, place in line (MASON-18) | ✅ Done |
 | Staff/admin waitlist panel + **change capacity**; open seats go to the waitlist automatically (MASON-19) | ✅ Done |
@@ -42,6 +42,7 @@ The website has a **navigation bar** with four tabs: **Home** (one search box fo
 | Real Shared Core login (`AUTH_MODE=shared-core`); test users are still the default | ✅ Done |
 | Standard error format `{"error", "code", "detail"}` | ✅ Done |
 | Docker: API + page + PostgreSQL with `docker compose up --build` | ✅ Done |
+| **CORS**: Tracker (`localhost:8083`) and Admin (`localhost:9000`) pages can read `/users/**` and `/events/**` from the browser (`CORS_ALLOWED_ORIGINS`) | ✅ Done |
 | CI (`lint-and-test`): backend tests, ESLint, Vite build, Vitest, Docker build, **and the tests again inside the Docker image** | ✅ Runs on every PR into `main` |
  
 > **Mock mode:** `VITE_USE_MOCK=true npm run dev` still works if you want to try the frontend without the backend. Events are saved in your **browser's localStorage** and only show up in that browser.
@@ -62,7 +63,7 @@ Then open **http://localhost:8080** (the page and the API are on the same port).
  
 If 8080 is busy, change the left number in `docker-compose.yml`, e.g. `"8083:8080"`, and open `http://localhost:8083`.
  
-Running other subsystems on your laptop without the integration compose? We expect **Shared Core on 8081** (`SHARED_CORE_URL`) and **Notifications on 8082** (`NOTIFICATIONS_URL`).
+Running other subsystems on your laptop without the integration compose? We expect **Shared Core on 8081** (`SHARED_CORE_URL`) and **Notifications on 8082** (`NOTIFICATIONS_URL`). Browser pages from other subsystems may read our events if their origin is in `CORS_ALLOWED_ORIGINS` (default `http://localhost:8083`).
  
 | Command | What it does |
 |---|---|
@@ -231,7 +232,7 @@ Events_and_Resources/
 │       │   └── integration/       # Other subsystems: Shared Core token check + login (real and fake),
 │       │                          #   NotificationsClient
 │       ├── main/resources/
-│       │   ├── application.properties  # Database, AUTH_MODE, SHARED_CORE_URL, NOTIFICATIONS_URL
+│       │   ├── application.properties  # Database, AUTH_MODE, SHARED_CORE_URL, NOTIFICATIONS_URL, CORS_ALLOWED_ORIGINS
 │       │   ├── schema.sql         # Tables: categories, audiences, events, event_audiences, registrations,
 │       │   │                      #   waitlist, resource, opportunity, resource_audiences, opportunity_audiences
 │       │   └── data.sql           # Sample categories, audiences, events, and resources
@@ -245,43 +246,47 @@ Events_and_Resources/
 ```
  
 ---
-## Run Subsystem 3 in the integration docker-compose
+  ## Run Subsystem 3 in the integration docker-compose
 
 Our image is published to GHCR on every merge to `main`:
 `ghcr.io/gmu-cs321-fall2026/events_and_resources:latest`
 (or pin an exact version with a `sha-xxxxxxx` tag from the Packages page).
 
-   services:
-      events-resources:
-        image: ghcr.io/gmu-cs321-fall2026/events_and_resources:latest
-        ports:
-          - "8080:8080"        # left number = your laptop's port; change it if 8080 is taken
-        environment:
-          DB_URL: jdbc:postgresql://events-db:5432/events
-          DB_USER: postgres
-          DB_PASSWORD: dev
-          AUTH_MODE: shared-core
-          # Use the service names from the integration compose file.
-          # Inside compose, every service listens on its own 8080.
-          SHARED_CORE_URL: http://shared-core:8080
-          NOTIFICATIONS_URL: http://notifications:8080
-        depends_on:
-          events-db:
-            condition: service_healthy
+```yaml
+services:
+  events-resources:
+    image: ghcr.io/gmu-cs321-fall2026/events_and_resources:latest
+    ports:
+      - "8080:8080"        # left number = your laptop's port; change it if 8080 is taken
+    environment:
+      DB_URL: jdbc:postgresql://events-db:5432/events
+      DB_USER: postgres
+      DB_PASSWORD: dev
+      AUTH_MODE: shared-core
+      # Use the service names from the integration compose file.
+      # Inside compose, every service listens on its own 8080.
+      SHARED_CORE_URL: http://shared-core:8080
+      NOTIFICATIONS_URL: http://notifications:8080
+      # Browser pages allowed to read our events: Tracker (8083), Admin (9000)
+      CORS_ALLOWED_ORIGINS: http://localhost:8083,http://localhost:9000
+    depends_on:
       events-db:
-        image: postgres:17
-        environment:
-          POSTGRES_PASSWORD: dev
-          POSTGRES_DB: events
-        healthcheck:
-          test: ["CMD-SHELL", "pg_isready -U postgres"]
-          interval: 5s
-          timeout: 5s
-          retries: 10
+        condition: service_healthy
+  events-db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: events
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+```
 
-   No team needs to change its port: inside compose, services reach each other by service name on 8080. Only the left side of `ports:` has to be unique on your laptop. `shared-core` and `notifications` are placeholders: replace them with the service names in the integration compose.
+No team needs to change its port: inside compose, services reach each other by service name on 8080. Only the left side of `ports:` has to be unique on your laptop. `shared-core` and `notifications` are the service names used in the integration compose we ran with all eight subsystems on Nov 29.
           
-## Event fields (Interface Contract v9)
+## Event fields (Interface Contract v10)
  
 | Field | Example | Notes |
 |---|---|---|
@@ -297,7 +302,7 @@ Our image is published to GHCR on every merge to `main`:
 | `capacity` | `30` | Optional. Max seats; `0` (or blank) = unlimited |
 | `registeredCount` | `12` | Set by the server. Seats taken so far |
  
-Full request/response details (registration, reminders, waitlist, login, opportunities, resources) and every error code are in **[Interface Contract v9](../../wiki/Interface-Contract-v9)** on the Wiki.
+Full request/response details (registration, reminders, waitlist, login, opportunities, resources) and every error code are in **[Interface Contract v10](../../wiki/Interface-Contract-v10)** on the Wiki.
  
 ---
  
