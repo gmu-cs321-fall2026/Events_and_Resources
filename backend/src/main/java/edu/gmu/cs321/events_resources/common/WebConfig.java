@@ -1,6 +1,8 @@
 package edu.gmu.cs321.events_resources.common;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -14,9 +16,36 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
+    private final String[] allowedOrigins;
 
-    public WebConfig(AuthInterceptor authInterceptor) { // Spring passes in the @Component AuthInterceptor
+    public WebConfig(AuthInterceptor authInterceptor, // Spring passes in the @Component AuthInterceptor
+                     @Value("${cors.allowed-origins}") String[] allowedOrigins) {
         this.authInterceptor = authInterceptor;
+        this.allowedOrigins = allowedOrigins;
+    }
+
+    /**
+     * CORS: lets web pages from OTHER origins call our API from the browser.
+     *
+     * The Application Tracker's calendar (Subsystem 2) runs on its own port
+     * (http://localhost:8083 in the integration compose) and reads
+     * GET /users/{userId}/events/registered. Without this, the browser blocks
+     * that call because the page and our API are on different origins.
+     *
+     * Only read requests are allowed, and only from the origins listed in
+     * cors.allowed-origins (CORS_ALLOWED_ORIGINS, comma-separated). The login
+     * token is still checked by AuthInterceptor as usual.
+     */
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/users/**")
+                .allowedOrigins(allowedOrigins)
+                .allowedMethods("GET", "OPTIONS")
+                .allowedHeaders("Authorization", "Content-Type");
+        registry.addMapping("/events/**")
+                .allowedOrigins(allowedOrigins)
+                .allowedMethods("GET", "OPTIONS")
+                .allowedHeaders("Authorization", "Content-Type");
     }
 
     @Override
