@@ -75,6 +75,49 @@ INSERT INTO events (event_title, host, event_date, event_time, location, categor
 SELECT 'Mock Technical Interviews', 'CS Department', '2026-11-03', '14:00', 'Nguyen Engineering 1103', 'Workshop', 'CS Majors, Juniors, Seniors', 'In-person', 12
 WHERE NOT EXISTS (SELECT 1 FROM events WHERE event_title = 'Mock Technical Interviews');
 
+-- UPCOMING EVENTS (MASON-50): future-dated samples, so Home's "Coming up" and the
+-- search bar have something to show. Their audiences are already linked below.
+-- Same rule as above: a row is only added if no event with that title exists yet.
+-- (Cindy's block from 8b3afa6, restored: it was dropped by mistake in efb0e41.)
+INSERT INTO events (event_title, host, event_date, event_time, location, category, audience, format, register_link, capacity)
+SELECT v.title, v.host, v.event_date::date, v.event_time::time, v.location, v.category, v.audience, v.format, NULL, v.capacity
+FROM (VALUES
+    ('Federal Careers Info Session', 'Office of Personnel Management', '2026-11-19', '16:00', 'Zoom',                       'Employer Info Session', 'All Students','Virtual', 0),
+    ('Salary Negotiation 101', 'Career Services','2026-11-24','13:00','Johnson Center 240','Workshop', 'Seniors, Graduate Students','In-person', 40),
+    ('Cybersecurity Careers Networking Hour', 'GMU Cyber Club', '2026-12-03', '18:00', 'Horizon Hall 1010',        'Networking', 'CS Majors, IT Majors', 'In-person', 60),
+    ('First-Gen Career Mixer', 'Career Services', '2026-12-08', '17:30', 'Merten Hall 1200', 'Networking', 'First-Generation Students', 'In-person', 50),
+    ('Career Services Staff Training','Career Services','2026-12-10', '10:00', 'SUB I, Room 3B', 'Internal', 'Staff', 'In-person', 20),
+    ('Grad School Panel: Is a Master''s Worth It?', 'Graduate Admissions', '2027-01-27', '16:30', 'Zoom', 'Panel', 'Juniors, Seniors, International Students','Virtual', 0),
+    ('Alumni in Industry Panel', 'GMU Alumni Association', '2027-02-04', '18:00', 'Fenwick Library Atrium', 'Panel', 'All Students, Alumni','In-person', 120),
+    ('Spring Internship Fair','Career Services', '2027-02-11', '11:00', 'EagleBank Arena','Career Fair', 'All Students', 'In-person', 0)
+) AS v(title, host, event_date, event_time, location, category, audience, format, capacity)
+WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.event_title = v.title);
+
+-- MORE UPCOMING EVENTS: Dec 2026 - Mar 2027, so the calendar has something in every
+-- month of the demo and of next semester. Dec 3 (demo day) has three events, which
+-- fills the day view. "One-on-One Resume Review" has ONE seat: the first student gets
+-- it, the next one can join the waitlist (MASON-18), and staff see the line (MASON-19).
+INSERT INTO events (event_title, host, event_date, event_time, location, category, audience, format, register_link, capacity)
+SELECT v.title, v.host, v.event_date::date, v.event_time::time, v.location, v.category, v.audience, v.format, NULL, v.capacity
+FROM (VALUES
+    ('One-on-One Resume Review',                  'Career Services',          '2026-12-02', '14:00', 'Horizon Hall 2400',       'Workshop',              'All Students',                     'In-person', 1),
+    ('Amazon Software Engineering Info Session',  'Amazon',                   '2026-12-03', '12:00', 'Zoom',                    'Employer Info Session', 'CS Majors, IT Majors',             'Virtual',   0),
+    ('Interview Prep: The STAR Method',           'Career Services',          '2026-12-03', '15:00', 'Johnson Center 240',      'Workshop',              'All Students',                     'In-person', 30),
+    ('Booz Allen Hamilton Tech Talk',             'Booz Allen Hamilton',      '2026-12-04', '17:00', 'Zoom',                    'Employer Info Session', 'CS Majors, Juniors, Seniors',      'Virtual',   0),
+    ('Winter Break Job Search Kickoff',           'Career Services',          '2026-12-09', '12:00', 'Zoom',                    'Workshop',              'All Students',                     'Virtual',   0),
+    ('Accenture Federal Services Info Session',   'Accenture Federal Services','2026-12-15', '16:00', 'Zoom',                   'Employer Info Session', 'Juniors, Seniors',                 'Virtual',   0),
+    ('Elevator Pitch Practice',                   'Career Services',          '2027-01-21', '13:00', 'Zoom',                    'Workshop',              'Freshmen, Sophomores',             'Virtual',   25),
+    ('CPT and OPT: Job Search for International Students', 'Office of International Programs', '2027-01-26', '15:00', 'Zoom', 'Workshop',             'International Students',           'Virtual',   0),
+    ('Career Fair Prep Workshop',                 'Career Services',          '2027-01-28', '15:00', 'Horizon Hall 2400',       'Workshop',              'All Students',                     'In-person', 40),
+    ('Microsoft Info Session',                    'Microsoft',                '2027-02-09', '17:00', 'Zoom',                    'Employer Info Session', 'CS Majors, IT Majors',             'Virtual',   0),
+    ('Startup and Small Company Networking Night','Mason Innovation Exchange','2027-02-17', '18:00', 'Merten Hall 1200',        'Networking',            'CS Majors, IT Majors, Alumni',     'In-person', 80),
+    ('Women in Tech Leadership Panel',            'Women in Computing',       '2027-02-23', '17:30', 'Fenwick Library Atrium',  'Panel',                 'All Students',                     'In-person', 100),
+    ('Government and Defense Career Fair',        'Career Services',          '2027-03-03', '10:00', 'EagleBank Arena',         'Career Fair',           'All Students',                     'In-person', 0),
+    ('Summer Internship Last-Call Workshop',      'Career Services',          '2027-03-10', '12:00', 'Johnson Center 239',      'Workshop',              'Sophomores, Juniors',              'In-person', 30),
+    ('Graduate Student Networking Reception',     'Graduate Division',        '2027-03-18', '18:00', 'Merten Hall 1200',        'Networking',            'Graduate Students',                'In-person', 70)
+) AS v(title, host, event_date, event_time, location, category, audience, format, capacity)
+WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.event_title = v.title);
+
 -- 4. EVENT_AUDIENCES (links each event to its audiences)
 -- We don't know the ids ahead of time (the database picks them), so we look
 -- them up by event title and audience name:
@@ -110,7 +153,31 @@ FROM (VALUES
     ('Alumni in Industry Panel',                    'Alumni'),
     ('Career Services Staff Training',              'Staff'),
     ('Cybersecurity Careers Networking Hour',       'CS Majors'),
-    ('Cybersecurity Careers Networking Hour',       'IT Majors')
+    ('Cybersecurity Careers Networking Hour',       'IT Majors'),
+    ('One-on-One Resume Review',                    'All Students'),
+    ('Amazon Software Engineering Info Session',    'CS Majors'),
+    ('Amazon Software Engineering Info Session',    'IT Majors'),
+    ('Interview Prep: The STAR Method',             'All Students'),
+    ('Booz Allen Hamilton Tech Talk',               'CS Majors'),
+    ('Booz Allen Hamilton Tech Talk',               'Juniors'),
+    ('Booz Allen Hamilton Tech Talk',               'Seniors'),
+    ('Winter Break Job Search Kickoff',             'All Students'),
+    ('Accenture Federal Services Info Session',     'Juniors'),
+    ('Accenture Federal Services Info Session',     'Seniors'),
+    ('Elevator Pitch Practice',                     'Freshmen'),
+    ('Elevator Pitch Practice',                     'Sophomores'),
+    ('CPT and OPT: Job Search for International Students', 'International Students'),
+    ('Career Fair Prep Workshop',                   'All Students'),
+    ('Microsoft Info Session',                      'CS Majors'),
+    ('Microsoft Info Session',                      'IT Majors'),
+    ('Startup and Small Company Networking Night',  'CS Majors'),
+    ('Startup and Small Company Networking Night',  'IT Majors'),
+    ('Startup and Small Company Networking Night',  'Alumni'),
+    ('Women in Tech Leadership Panel',              'All Students'),
+    ('Government and Defense Career Fair',          'All Students'),
+    ('Summer Internship Last-Call Workshop',        'Sophomores'),
+    ('Summer Internship Last-Call Workshop',        'Juniors'),
+    ('Graduate Student Networking Reception',       'Graduate Students')
 ) AS link(event_title, audience_name)
 JOIN events   e ON e.event_title = link.event_title
 JOIN audiences a ON a.name        = link.audience_name
